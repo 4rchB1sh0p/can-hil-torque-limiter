@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Deterministic torque-limiter domain model and Classical CAN protocol.</Description>
+  </PropertyGroup>
+</Project>
