@@ -18,15 +18,8 @@ public sealed class MockTelemetrySource : ITelemetrySource
         TimeSpan period,
         bool realTime)
     {
-        if (sampleCount < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(sampleCount));
-        }
-
-        if (period <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(period));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(sampleCount, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
 
         _scenario = scenario;
         _sampleCount = sampleCount;

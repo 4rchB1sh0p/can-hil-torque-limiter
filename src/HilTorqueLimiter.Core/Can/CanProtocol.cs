@@ -33,7 +33,7 @@ public static class CanProtocol
 
         Span<byte> protectedData = stackalloc byte[9];
         protectedData[0] = (byte)(TorqueLimitCommandId >> 8);
-        protectedData[1] = (byte)TorqueLimitCommandId;
+        protectedData[1] = (byte)(TorqueLimitCommandId & 0xFF);
         data[..7].CopyTo(protectedData[2..]);
         data[7] = Crc8J1850.Compute(protectedData);
         return new CanFrame(TorqueLimitCommandId, data);
@@ -48,7 +48,7 @@ public static class CanProtocol
 
         Span<byte> protectedData = stackalloc byte[9];
         protectedData[0] = (byte)(frame.Identifier >> 8);
-        protectedData[1] = (byte)frame.Identifier;
+        protectedData[1] = (byte)(frame.Identifier & 0xFF);
         frame.Data.AsSpan(0, 7).CopyTo(protectedData[2..]);
         return Crc8J1850.Compute(protectedData) == frame.Data[7];
     }

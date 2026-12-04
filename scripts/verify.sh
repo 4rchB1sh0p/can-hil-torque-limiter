@@ -5,7 +5,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
 command -v dotnet >/dev/null 2>&1 || {
-  echo "ERROR: .NET SDK 8.x is required." >&2
+  echo "ERROR: .NET SDK 10.x is required." >&2
   exit 127
 }
 

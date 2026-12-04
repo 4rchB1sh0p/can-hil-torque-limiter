@@ -30,7 +30,7 @@ internal static class Program
                 cancellation.Cancel();
             };
 
-            IDisposable? sourceDisposable = null;
+            UdpTelemetrySource? sourceDisposable = null;
             ITelemetrySource source;
             if (options.Source == "udp")
             {
@@ -128,7 +128,7 @@ internal static class Program
     {
         System.Console.WriteLine(
             """
-            CAN / HIL Torque Limiter demonstrator (.NET 8)
+            CAN / HIL Torque Limiter demonstrator (.NET 10)
 
             Usage:
               dotnet run --project src/HilTorqueLimiter.Console -- [options]
