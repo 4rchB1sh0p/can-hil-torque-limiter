@@ -16,10 +16,18 @@ Packaging date: 2026-12-03
 - local UDP canonical-telemetry smoke test: **pass**
 - ESP32 sketch delimiter/static hygiene check: **pass**
 
-## Not completed in the packaging environment
+## .NET 10 build and execution — 2026-12-04
 
-The container did not contain a .NET SDK, and external SDK/package downloads were denied by the environment. Therefore `dotnet build` and the C# executable tests were **not executed here**. This is an explicit verification gap, not a successful build claim.
+Executed on .NET SDK 10.0.115 (Ubuntu 24.04, x64) after retargeting the solution to `net10.0` / C# 14:
 
-Run `scripts/verify.sh` on a machine with .NET SDK 8.x. It restores, builds with warnings as errors, runs all dependency-free C# tests, executes the full mock scenario, and checks that both limiting and fault paths appear.
+- `dotnet restore` + `dotnet build -c Release` with warnings as errors: **pass** (0 warnings, 0 errors)
+  - fixed CS0221 in `CanProtocol` (low byte of CAN ID `0x200` is now masked explicitly; encoded bytes unchanged)
+  - fixed CA1512 in `MockTelemetrySource` and CA1859 in `Program` raised by the .NET 10 analyzers
+- dependency-free C# tests: **pass** (8/8)
+- full 170-sample mock scenario: **pass** (`limited/releasing=83, fault=3, minimum simulated torque=0.0%`)
+- UDP canonical-telemetry input with a local adapter stream: **pass**
+- `scripts/verify.sh`: **pass**
+
+Screenshots of these runs are in `docs/screenshots/` and the README.
 
 The ESP32 sketch also requires target-board compilation with the selected ESP32 core and MCP2515 library, followed by the gateway HIL tests in `HIL_TEST_PLAN.md`.

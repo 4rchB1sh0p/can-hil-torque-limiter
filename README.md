@@ -1,6 +1,6 @@
 # CAN / HIL Torque Limiter
 
-A **simulation-only .NET 8 console application** for studying a CAN-based Hardware-in-the-Loop (HIL) torque-limiting path. It consumes four wheel speeds, computes driven-wheel slip, applies a deterministic limiter state machine, and emits textual Classical CAN frames. A versioned UDP envelope can forward those frames to an ESP32/MCP2515 bench gateway.
+A **simulation-only .NET 10 console application** for studying a CAN-based Hardware-in-the-Loop (HIL) torque-limiting path. It consumes four wheel speeds, computes driven-wheel slip, applies a deterministic limiter state machine, and emits textual Classical CAN frames. A versioned UDP envelope can forward those frames to an ESP32/MCP2515 bench gateway.
 
 > **Safety boundary:** This repository is not production vehicle software, is not ISO 26262 compliant or certified, and must not be connected to a road vehicle or operational powertrain. The fault response and calibration are demonstrator assumptions, not a safety concept.
 
@@ -33,7 +33,7 @@ docs/                            Research, design, protocol, safety, test plan
 
 ## Build and run
 
-Prerequisite: .NET SDK 8.x.
+Prerequisite: .NET SDK 10.x (the solution targets `net10.0` / C# 14). Alternatively run `scripts/verify.sh`, which restores, builds with warnings-as-errors, runs the tests and the full scenario.
 
 ```bash
 dotnet restore HilTorqueLimiter.sln
@@ -65,6 +65,48 @@ dotnet run --project src/HilTorqueLimiter.Console -- \
 ```
 
 Use `--help` for all options.
+
+## Sample output
+
+All screenshots below were captured from real runs on .NET SDK 10.0.115 (Linux x64). Colours are added to highlight limiter states.
+
+### Build and tests
+
+Zero warnings (warnings are treated as errors) and all 8 deterministic tests pass.
+
+![Build and tests](docs/screenshots/01-build-and-tests.png)
+
+### Command-line help
+
+![Help](docs/screenshots/02-help.png)
+
+### Full scenario: normal grip
+
+Every 50 ms sample prints the wheel speeds, the raw and filtered driven-wheel slip, the limiter state and the commanded torque, followed by the two Classical CAN frames sent: `0x180` wheel speeds and `0x200` torque-limit command with rolling counter and CRC-8.
+
+![Normal grip](docs/screenshots/03-normal-grip.png)
+
+### Full scenario: low-grip patch and torque limiting
+
+Once filtered slip stays above the 12 % entry threshold for the debounce period, the limiter enters `Limiting` and lowers the torque limit in rate-limited steps.
+
+![Low-grip limiting](docs/screenshots/04-low-grip-limiting.png)
+
+### Full scenario: release and stale-sensor fault
+
+Hysteresis (8 % exit threshold) and release debounce lead to a controlled `Releasing` ramp back to 100 %. A stale telemetry sample forces `Fault` (0 % torque) until fresh samples pass recovery validation.
+
+![Release and fault](docs/screenshots/05-release-and-fault.png)
+
+### Run summary
+
+![Summary](docs/screenshots/06-summary.png)
+
+### UDP telemetry input
+
+Canonical JSON telemetry streamed to UDP port 15001 (as a simulator adapter would send it) drives the same limiter live.
+
+![UDP telemetry](docs/screenshots/07-udp-telemetry.png)
 
 ## Default control calibration
 
