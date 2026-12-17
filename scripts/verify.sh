@@ -19,4 +19,8 @@ dotnet run --project src/HilTorqueLimiter.Console -c Release --no-build -- \
 grep '^Summary:' "$output_file"
 grep -q 'Limiting' "$output_file"
 grep -q 'Fault' "$output_file"
+dotnet run --project src/HilTorqueLimiter.Console -c Release --no-build -- \
+  --animate --scenario full --samples 170 --realtime false >"$output_file"
+grep -q 'ASCII LIVE VIEW' "$output_file"
+grep -q '^Summary: samples=170' "$output_file"
 echo "Verification completed."
