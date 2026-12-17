@@ -2,6 +2,10 @@
 
 A **simulation-only .NET 10 console application** for studying a CAN-based Hardware-in-the-Loop (HIL) torque-limiting path. It consumes four wheel speeds, computes driven-wheel slip, applies a deterministic limiter state machine, and emits textual Classical CAN frames. A versioned UDP envelope can forward those frames to an ESP32/MCP2515 bench gateway.
 
+![ASCII animation of the torque limiter running the full scenario](docs/screenshots/ascii-animation.gif)
+
+*`--animate` runs the limiter as a live ASCII animation. The rear (driven) wheels spin up on a low-grip patch and throw wheel-spin smoke. The limiter cuts torque, then releases it in a controlled ramp. A stale sensor sample forces a 0 % torque fault until fresh data passes recovery validation.*
+
 > **Safety boundary:** This repository is not production vehicle software, is not ISO 26262 compliant or certified, and must not be connected to a road vehicle or operational powertrain. The fault response and calibration are demonstrator assumptions, not a safety concept.
 
 ## What is included
@@ -11,6 +15,7 @@ A **simulation-only .NET 10 console application** for studying a CAN-based Hardw
 - Classical CAN 2.0B frames with explicit IDs, scaling, byte order, rolling counter, and application CRC.
 - Canonical JSON/UDP telemetry input for future Assetto Corsa/ACC or CARLA adapters.
 - Fixed 20-byte UDP-to-CAN gateway protocol and an ESP32/MCP2515 reference sketch.
+- Live ASCII animation view (`--animate`): car with spinning wheels and wheel-spin smoke on a scrolling road, wheel-speed, slip and torque gauges, the active limiter state, a torque history chart, and the CAN bytes sent.
 - Dependency-free deterministic test runner.
 - Research, architecture, protocol, integration, HIL test plan, and requirements traceability documents.
 
@@ -23,8 +28,8 @@ The ESP32 also has an on-chip TWAI/CAN controller on many variants; that alterna
 ## Repository map
 
 ```text
-src/HilTorqueLimiter.Core/       Domain, limiter, validation, CAN codec
-src/HilTorqueLimiter.Console/    CLI, mock/UDP sources, text/UDP sinks
+src/HilTorqueLimiter.Core/       Domain, limiter, validation, CAN codec, ASCII frame renderer
+src/HilTorqueLimiter.Console/    CLI, mock/UDP sources, text/UDP sinks, ANSI animation view
 tests/HilTorqueLimiter.Tests/    Dependency-free executable tests
 firmware/esp32-mcp2515/          Reference gateway sketch
 adapters/                        Simulator adapter contracts and examples
@@ -42,6 +47,15 @@ dotnet run --project tests/HilTorqueLimiter.Tests -c Release --no-build
 dotnet run --project src/HilTorqueLimiter.Console -c Release --no-build -- \
   --scenario full --samples 170 --realtime false
 ```
+
+ASCII animation of the full scenario at 20 frames per second (the animation view paces mock samples in real time by default):
+
+```bash
+dotnet run --project src/HilTorqueLimiter.Console -c Release -- --animate
+dotnet run --project src/HilTorqueLimiter.Console -- --view animation --scenario low-grip --samples 100
+```
+
+The animation needs an ANSI/VT terminal of at least 80 × 36 characters (any Linux or macOS terminal, Windows Terminal). It hides the cursor while running and restores it on exit or Ctrl+C. Set `NO_COLOR=1` to turn colours off. When output is redirected to a file or pipe, only the last frame and the summary are written. `--animate` also works with `--source udp` and `--gateway`.
 
 Real-time textual simulation at 20 Hz:
 
@@ -68,11 +82,11 @@ Use `--help` for all options.
 
 ## Sample output
 
-All screenshots below were captured from real runs on .NET SDK 10.0.115 (Linux x64). Colours are added to highlight limiter states.
+All screenshots below were captured from real runs on .NET SDK 10.0.115 (Linux x64). The GIF at the top was recorded from `--animate` in a pseudo-terminal: every frame is the program's own output. Colours are added to highlight limiter states.
 
 ### Build and tests
 
-Zero warnings (warnings are treated as errors) and all 8 deterministic tests pass.
+Zero warnings (warnings are treated as errors) and all 12 deterministic tests pass, including the ASCII renderer tests.
 
 ![Build and tests](docs/screenshots/01-build-and-tests.png)
 

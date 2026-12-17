@@ -9,13 +9,19 @@ internal sealed record CommandLineOptions
     public SimulationScenario Scenario { get; init; } = SimulationScenario.FullDemonstration;
     public int Samples { get; init; } = 170;
     public int PeriodMilliseconds { get; init; } = 50;
-    public bool RealTime { get; init; }
+    public bool? RealTime { get; init; }
+    public string View { get; init; } = "table";
     public int ListenPort { get; init; } = 15001;
     public string ListenAddress { get; init; } = "127.0.0.1";
     public string? Gateway { get; init; }
     public double EnterSlip { get; init; } = 0.12;
     public double ExitSlip { get; init; } = 0.08;
     public bool Help { get; init; }
+
+    public bool Animate => View == "animation";
+
+    /// <summary>Mock samples are paced in wall-clock time when requested, and by default in animation view.</summary>
+    public bool EffectiveRealTime => RealTime ?? Animate;
 
     public static CommandLineOptions Parse(string[] args)
     {
@@ -26,6 +32,12 @@ internal sealed record CommandLineOptions
             if (argument is "--help" or "-h")
             {
                 options = options with { Help = true };
+                continue;
+            }
+
+            if (argument == "--animate")
+            {
+                options = options with { View = "animation" };
                 continue;
             }
 
@@ -40,6 +52,7 @@ internal sealed record CommandLineOptions
                 "--listen-port" => options with { ListenPort = ParseInt(value, argument, 1, 65_535) },
                 "--listen-address" => options with { ListenAddress = value },
                 "--gateway" => options with { Gateway = value },
+                "--view" => options with { View = ParseView(value) },
                 "--enter-slip" => options with { EnterSlip = ParseRatio(value, argument) },
                 "--exit-slip" => options with { ExitSlip = ParseRatio(value, argument) },
                 _ => throw new ArgumentException($"Unknown argument: {argument}"),
@@ -101,6 +114,13 @@ internal sealed record CommandLineOptions
 
         return parsed;
     }
+
+    private static string ParseView(string value) => value.ToLowerInvariant() switch
+    {
+        "table" or "text" => "table",
+        "animation" or "ascii" or "animate" => "animation",
+        _ => throw new ArgumentException("--view must be table or animation."),
+    };
 
     private static SimulationScenario ParseScenario(string value) => value.ToLowerInvariant() switch
     {

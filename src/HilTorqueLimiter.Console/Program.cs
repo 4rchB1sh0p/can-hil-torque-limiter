@@ -7,6 +7,7 @@ using HilTorqueLimiter.Core.Can;
 using HilTorqueLimiter.Core.Control;
 using HilTorqueLimiter.Core.Models;
 using HilTorqueLimiter.Core.Simulation;
+using HilTorqueLimiter.Core.Visualization;
 
 namespace HilTorqueLimiter.ConsoleApp;
 
@@ -49,7 +50,7 @@ internal static class Program
                     options.Scenario,
                     options.Samples,
                     TimeSpan.FromMilliseconds(options.PeriodMilliseconds),
-                    options.RealTime);
+                    options.EffectiveRealTime);
             }
 
             try
@@ -86,34 +87,59 @@ internal static class Program
         };
         TorqueLimiter limiter = new(config);
 
-        ICanSink textSink = new TextCanSink();
+        ICanSink localSink = options.Animate ? new NullCanSink() : new TextCanSink();
         await using ICanSink sink = options.Gateway is null
-            ? textSink
-            : new CompositeCanSink(textSink, new UdpCanGatewaySink(options.Gateway));
+            ? localSink
+            : new CompositeCanSink(localSink, new UdpCanGatewaySink(options.Gateway));
 
-        ConsoleDashboard.WriteHeader();
+        AsciiAnimationRenderer? renderer = options.Animate ? new AsciiAnimationRenderer(config) : null;
+        AsciiAnimationView? view = options.Animate ? AsciiAnimationView.ForConsole() : null;
         int samples = 0;
         int limitedSamples = 0;
         int faultSamples = 0;
         double minimumTorque = 100.0;
 
-        await foreach (TelemetrySample sample in source.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        if (view is null)
         {
-            TorqueLimitCommand command = limiter.Evaluate(sample, DateTimeOffset.UtcNow);
-            CanFrame wheelFrame = CanProtocol.EncodeWheelSpeeds(sample);
-            CanFrame torqueFrame = CanProtocol.EncodeTorqueLimit(command);
-
-            ConsoleDashboard.WriteSample(sample, command);
-            await sink.SendAsync(wheelFrame, cancellationToken).ConfigureAwait(false);
-            await sink.SendAsync(torqueFrame, cancellationToken).ConfigureAwait(false);
-
-            samples++;
-            limitedSamples += command.State is LimiterState.Limiting or LimiterState.Releasing ? 1 : 0;
-            faultSamples += command.State == LimiterState.Fault ? 1 : 0;
-            minimumTorque = Math.Min(minimumTorque, command.TorqueLimitPercent);
+            ConsoleDashboard.WriteHeader();
+        }
+        else
+        {
+            view.Begin();
         }
 
-        System.Console.WriteLine(new string('-', 112));
+        try
+        {
+            await foreach (TelemetrySample sample in source.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                TorqueLimitCommand command = limiter.Evaluate(sample, DateTimeOffset.UtcNow);
+                CanFrame wheelFrame = CanProtocol.EncodeWheelSpeeds(sample);
+                CanFrame torqueFrame = CanProtocol.EncodeTorqueLimit(command);
+
+                if (view is not null && renderer is not null)
+                {
+                    view.Draw(renderer.Render(sample, command, [wheelFrame, torqueFrame]));
+                }
+                else
+                {
+                    ConsoleDashboard.WriteSample(sample, command);
+                }
+
+                await sink.SendAsync(wheelFrame, cancellationToken).ConfigureAwait(false);
+                await sink.SendAsync(torqueFrame, cancellationToken).ConfigureAwait(false);
+
+                samples++;
+                limitedSamples += command.State is LimiterState.Limiting or LimiterState.Releasing ? 1 : 0;
+                faultSamples += command.State == LimiterState.Fault ? 1 : 0;
+                minimumTorque = Math.Min(minimumTorque, command.TorqueLimitPercent);
+            }
+        }
+        finally
+        {
+            view?.End();
+        }
+
+        System.Console.WriteLine(new string('-', options.Animate ? AsciiAnimationRenderer.Width : 112));
         System.Console.WriteLine(string.Format(
             CultureInfo.InvariantCulture,
             "Summary: samples={0}, limited/releasing={1}, fault={2}, minimum simulated torque={3:F1}%",
@@ -139,6 +165,9 @@ internal static class Program
               --samples N                  Mock sample count (default: 170)
               --period-ms N                Mock period in ms (default: 50)
               --realtime true|false        Delay mock samples in wall-clock time
+                                           (default: false; true with --view animation)
+              --view table|animation       Text table with CAN frames, or ASCII animation
+              --animate                    Shorthand for --view animation
               --listen-address IP          UDP bind address (default: 127.0.0.1)
               --listen-port PORT           Canonical JSON telemetry port (default: 15001)
               --gateway HOST:PORT          Also emit fixed 20-byte UDP/CAN envelopes
@@ -146,9 +175,10 @@ internal static class Program
               --exit-slip RATIO            Release threshold (default: 0.08)
               --help                       Show this help
 
-            Example:
+            Examples:
               dotnet run --project src/HilTorqueLimiter.Console -- \
                 --scenario full --samples 170 --realtime false
+              dotnet run --project src/HilTorqueLimiter.Console -- --animate
 
             This software is a textual HIL demonstrator, not a vehicle controller.
             """);

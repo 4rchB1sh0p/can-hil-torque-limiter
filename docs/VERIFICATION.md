@@ -30,4 +30,16 @@ Executed on .NET SDK 10.0.115 (Ubuntu 24.04, x64) after retargeting the solution
 
 Screenshots of these runs are in `docs/screenshots/` and the README.
 
+## ASCII animation view — 2026-12-17
+
+- New `--view animation` / `--animate` mode, built with warnings as errors: **pass** (0 warnings, 0 errors)
+- dependency-free C# tests: **pass** (12/12, including 4 ASCII renderer tests for frame size and width, state highlighting, wheel-spin smoke, the fault banner and the CAN bytes)
+- full 170-sample scenario in a pseudo-terminal at 80 × 36: **pass**, 170 frames, summary identical to the table view
+- Ctrl+C during the animation: **pass** (cursor restored, `Simulation cancelled.`)
+- `NO_COLOR=1`: **pass** (no colour escape sequences); redirected output: **pass** (last frame and summary only)
+- UDP telemetry input with `--animate`: **pass**
+- `scripts/verify.sh` (now also runs the animation view): **pass**
+
+`docs/screenshots/ascii-animation.gif` was recorded from that pseudo-terminal run. Every frame is the program's own output.
+
 The ESP32 sketch also requires target-board compilation with the selected ESP32 core and MCP2515 library, followed by the gateway HIL tests in `HIL_TEST_PLAN.md`.

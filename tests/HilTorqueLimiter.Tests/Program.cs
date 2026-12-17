@@ -1,6 +1,7 @@
 using HilTorqueLimiter.Core.Can;
 using HilTorqueLimiter.Core.Control;
 using HilTorqueLimiter.Core.Models;
+using HilTorqueLimiter.Core.Visualization;
 
 namespace HilTorqueLimiter.Tests;
 
@@ -20,6 +21,10 @@ internal static class Program
             ("Wheel-speed CAN frame uses documented scaling", WheelFrameScaling),
             ("Torque command application CRC detects tampering", TorqueFrameCrc),
             ("UDP gateway envelope round-trips", UdpEnvelopeRoundTrip),
+            ("ASCII frames keep a fixed size", AsciiFramesKeepFixedSize),
+            ("ASCII frame highlights the active state", AsciiFrameHighlightsState),
+            ("ASCII wheel-spin smoke follows slip", AsciiSmokeFollowsSlip),
+            ("ASCII fault banner and CAN bytes are shown", AsciiFaultBannerAndCanBytes),
         ];
 
         int failures = 0;
@@ -122,6 +127,66 @@ internal static class Program
         packet[12] ^= 0x80;
         AssertTrue(!UdpCanEnvelope.TryDecode(packet, out _), "Corrupted envelope should fail CRC.");
     }
+
+    private static void AsciiFramesKeepFixedSize()
+    {
+        TorqueLimiter limiter = CreateLimiter();
+        AsciiAnimationRenderer renderer = new(new LimiterConfig());
+        for (uint sequence = 1; sequence <= AsciiAnimationRenderer.HistoryLength + 10; sequence++)
+        {
+            double slip = sequence % 20 < 10 ? 0.02 : 0.35;
+            IReadOnlyList<AsciiLine> frame = RenderFrame(renderer, limiter, Sample(sequence, 5.0 + sequence, slip));
+            AssertEqual(AsciiAnimationRenderer.FrameHeight, frame.Count);
+            foreach (AsciiLine line in frame)
+            {
+                AssertTrue(line.Length <= AsciiAnimationRenderer.Width, $"Line too wide ({line.Length}): {line}");
+                AssertEqual(line.Length, line.ToString().Length);
+            }
+        }
+    }
+
+    private static void AsciiFrameHighlightsState()
+    {
+        TorqueLimiter limiter = CreateLimiter();
+        AsciiAnimationRenderer renderer = new(new LimiterConfig());
+        string normal = FrameText(RenderFrame(renderer, limiter, Sample(1, 20.0, 0.30)));
+        string limiting = FrameText(RenderFrame(renderer, limiter, Sample(2, 20.0, 0.30)));
+        AssertTrue(normal.Contains("[> NORMAL <]", StringComparison.Ordinal), "Normal state should be highlighted.");
+        AssertTrue(limiting.Contains("[> LIMITING <]", StringComparison.Ordinal), "Limiting state should be highlighted.");
+        AssertTrue(limiting.Contains("TRACTION LIMIT ACTIVE", StringComparison.Ordinal), "Limiting banner expected.");
+        AssertTrue(!limiting.Contains("[> NORMAL <]", StringComparison.Ordinal), "Only one state may be highlighted.");
+    }
+
+    private static void AsciiSmokeFollowsSlip()
+    {
+        AsciiAnimationRenderer renderer = new(new LimiterConfig());
+        string grip = FrameText(RenderFrame(renderer, CreateLimiter(), Sample(1, 20.0, 0.02)));
+        string spin = FrameText(RenderFrame(renderer, CreateLimiter(), Sample(2, 20.0, 0.35)));
+        AssertTrue(!grip.Contains('~', StringComparison.Ordinal), "No smoke expected with grip.");
+        AssertTrue(spin.Contains('~', StringComparison.Ordinal), "Smoke expected under wheel spin.");
+    }
+
+    private static void AsciiFaultBannerAndCanBytes()
+    {
+        TorqueLimiter limiter = CreateLimiter();
+        AsciiAnimationRenderer renderer = new(new LimiterConfig());
+        TelemetrySample stale = Sample(1, 20.0, 0.02) with { Timestamp = Now - TimeSpan.FromSeconds(1) };
+        TorqueLimitCommand command = limiter.Evaluate(stale, Now);
+        CanFrame torqueFrame = CanProtocol.EncodeTorqueLimit(command);
+        string text = FrameText(renderer.Render(stale, command, [CanProtocol.EncodeWheelSpeeds(stale), torqueFrame]));
+        AssertTrue(text.Contains("!! FAULT:", StringComparison.Ordinal), "Fault banner expected.");
+        AssertTrue(text.Contains("[> FAULT <]", StringComparison.Ordinal), "Fault state should be highlighted.");
+        string bytes = string.Join(' ', torqueFrame.Data.Select(value => value.ToString("X2", System.Globalization.CultureInfo.InvariantCulture)));
+        AssertTrue(text.Contains("0x200 torque limit [8] " + bytes, StringComparison.Ordinal), "Torque CAN bytes expected.");
+    }
+
+    private static IReadOnlyList<AsciiLine> RenderFrame(AsciiAnimationRenderer renderer, TorqueLimiter limiter, TelemetrySample sample)
+    {
+        TorqueLimitCommand command = limiter.Evaluate(sample, Now);
+        return renderer.Render(sample, command, [CanProtocol.EncodeWheelSpeeds(sample), CanProtocol.EncodeTorqueLimit(command)]);
+    }
+
+    private static string FrameText(IReadOnlyList<AsciiLine> frame) => string.Join('\n', frame.Select(line => line.ToString()));
 
     private static TorqueLimiter CreateLimiter() => new(new LimiterConfig
     {
